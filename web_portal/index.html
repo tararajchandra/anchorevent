@@ -772,12 +772,13 @@
                   <th class="py-3 px-3">Color</th>
                   <th class="py-3 px-3">Size</th>
                   <th class="py-3 px-3">Wholesale Rate</th>
+                  <th class="py-3 px-3">Pack</th>
                   <th class="py-3 px-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody id="ja-catalog-table-body" class="divide-y divide-slate-100 bg-white">
                 <tr>
-                  <td colspan="7" class="py-8 text-center text-slate-400 text-xs animate-pulse">
+                  <td colspan="8" class="py-8 text-center text-slate-400 text-xs animate-pulse">
                     Loading JA Traders Catalog from database...
                   </td>
                 </tr>
@@ -1442,14 +1443,16 @@
         </div>
         <div>
           <label class="block text-slate-700 font-semibold mb-1">Carton Pack Curve (Pairs per Carton)</label>
-          <select id="edit-rate-pack-size" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-900 focus:outline-none focus:border-teal-500">
+          <input type="number" min="1" step="1" id="edit-rate-pack-size" list="pack-size-presets" placeholder="Not Set"
+            class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-bold text-slate-900 focus:outline-none focus:border-teal-500">
+          <datalist id="pack-size-presets">
             <option value="6">6 Pairs (Half Dozen)</option>
-            <option value="12" selected>12 Pairs (1 Dozen Box)</option>
+            <option value="12">12 Pairs (1 Dozen Box)</option>
             <option value="18">18 Pairs (1.5 Dozen)</option>
             <option value="24">24 Pairs (2 Dozen Carton)</option>
             <option value="36">36 Pairs (3 Dozen)</option>
             <option value="48">48 Pairs (4 Dozen)</option>
-          </select>
+          </datalist>
         </div>
       </div>
 
@@ -1619,7 +1622,7 @@
           </div>
           <div>
             <label class="block text-teal-900 font-bold mb-1">Pack Size (Pairs)</label>
-            <input type="number" id="add-item-pack" value="12" min="1"
+            <input type="number" id="add-item-pack" min="1" step="1" list="pack-size-presets" placeholder="Not Set"
               class="w-full bg-white border border-teal-300 rounded-xl px-3 py-2 font-bold text-slate-900 focus:outline-none focus:border-teal-500">
           </div>
         </div>
@@ -1717,7 +1720,7 @@
           </div>
           <div>
             <label class="block text-indigo-900 font-bold mb-1">Pack Size (Pairs)</label>
-            <input type="number" id="edit-master-pack" value="12" min="1"
+            <input type="number" id="edit-master-pack" min="1" step="1" list="pack-size-presets" placeholder="Not Set"
               class="w-full bg-white border border-indigo-300 rounded-xl px-3 py-2 font-bold text-slate-900 focus:outline-none focus:border-indigo-500">
           </div>
         </div>
@@ -1953,10 +1956,17 @@
           </div>
         </div>
 
-        <div>
-          <label class="block text-slate-700 font-semibold mb-1">Default Wholesale Rate ₹</label>
-          <input type="number" step="0.5" id="edit-ja-rate" required
-            class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-bold text-emerald-700 focus:outline-none focus:border-indigo-500">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-slate-700 font-semibold mb-1">Default Wholesale Rate ₹</label>
+            <input type="number" step="0.5" id="edit-ja-rate" required
+              class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-bold text-emerald-700 focus:outline-none focus:border-indigo-500">
+          </div>
+          <div>
+            <label class="block text-slate-700 font-semibold mb-1">Carton Pack (Pairs/Ctn)</label>
+            <input type="number" min="1" step="1" id="edit-ja-pack" list="pack-size-presets" placeholder="Not Set"
+              class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-bold text-slate-900 focus:outline-none focus:border-indigo-500">
+          </div>
         </div>
 
         <div class="flex gap-2 pt-2">
@@ -2237,6 +2247,27 @@
     let rateOverrides = {}; // code -> { wholesale_rate, mrp, pack_size }
     let currentCatalogVersion = "v1.0.0";
     let currentVersionNumber = 1;
+
+    function normalizePackSize(val) {
+      if (val === null || val === undefined || val === '') return null;
+      const parsed = parseInt(val, 10);
+      return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+    }
+
+    function formatPackSizeBadge(packSize) {
+      const normalized = normalizePackSize(packSize);
+      if (normalized != null) {
+        return `<span class="px-2 py-0.5 rounded bg-slate-100 text-[11px] text-teal-700 font-bold border border-slate-300">${normalized} Pairs</span>`;
+      }
+      return `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-300">Not Set</span>`;
+    }
+
+    function getJaItemOverrideCode(articleNo, color, size) {
+      const a = (articleNo || '').toString().trim().toUpperCase();
+      const c = (color || 'STD').toString().trim().toUpperCase() || 'STD';
+      const s = (size || 'STD').toString().trim().toUpperCase() || 'STD';
+      return `${a}-${c}-${s}`;
+    }
 
     // Event Schemes state (Module B)
     let eventSchemes = [];
@@ -4615,7 +4646,7 @@
               category: rawCat,
               mrp: override && override.mrp != null ? override.mrp : baseMrp,
               rate: override && override.wholesale_rate != null ? override.wholesale_rate : baseRate,
-              packSize: override && override.pack_size ? override.pack_size : 12
+              packSize: override ? normalizePackSize(override.pack_size) : null
             });
           }
         }
@@ -4694,7 +4725,7 @@
                 category: (r.category || "").toString().trim(),
                 mrp: override && override.mrp != null ? override.mrp : baseMrp,
                 rate: override && override.wholesale_rate != null ? override.wholesale_rate : baseRate,
-                packSize: override && override.pack_size ? override.pack_size : 12
+                packSize: override ? normalizePackSize(override.pack_size) : null
               };
             }).filter(it => it.code.length > 0 && it.product.length > 0);
 
@@ -4726,20 +4757,24 @@
           if (Array.isArray(rateRows) && rateRows.length > 0) {
             rateRows.forEach(r => {
               if (r.item_code) {
+                const normalizedPack = normalizePackSize(r.pack_size);
                 rateOverrides[r.item_code] = {
                   wholesale_rate: Number(r.wholesale_rate),
                   mrp: r.mrp != null ? Number(r.mrp) : null,
-                  pack_size: r.pack_size ? Number(r.pack_size) : 12
+                  pack_size: normalizedPack
                 };
                 const it = masterItems.find(i => i.code === r.item_code);
                 if (it) {
                   if (r.wholesale_rate) it.rate = Number(r.wholesale_rate);
                   if (r.mrp != null) it.mrp = Number(r.mrp);
-                  if (r.pack_size) it.packSize = Number(r.pack_size);
+                  it.packSize = normalizedPack;
                   hasChanges = true;
                 }
               }
             });
+            if (typeof renderJaCatalogTable === 'function' && jaTradersMasterItems.length > 0) {
+              renderJaCatalogTable(jaCatalogCurrentPage || 1);
+            }
           }
 
           if (Array.isArray(metaRows) && metaRows[0]) {
@@ -4846,7 +4881,7 @@
                 <span class="text-[10px] text-slate-500 block">MRP ₹${item.mrp.toFixed(2)}</span>
               </td>
               <td class="py-3 px-3">
-                <span class="px-2 py-0.5 rounded bg-slate-100 text-[11px] text-teal-700 font-bold border border-slate-300">${item.packSize || 12} Pairs</span>
+                ${formatPackSizeBadge(item.packSize)}
               </td>
               <td class="py-3 px-3">
                 ${hasBarcode 
@@ -4938,7 +4973,8 @@
       document.getElementById('edit-rate-item-name').value = item.product;
       document.getElementById('edit-rate-wholesale').value = item.rate.toFixed(2);
       document.getElementById('edit-rate-mrp').value = item.mrp.toFixed(2);
-      document.getElementById('edit-rate-pack-size').value = String(item.packSize || 12);
+      const currentPack = normalizePackSize(item.packSize);
+      document.getElementById('edit-rate-pack-size').value = currentPack != null ? String(currentPack) : '';
       document.getElementById('modal-edit-item-rate').classList.remove('hidden');
     }
 
@@ -4950,7 +4986,7 @@
       const code = document.getElementById('edit-rate-item-code').value.trim();
       const wholesale = parseFloat(document.getElementById('edit-rate-wholesale').value) || 0;
       const mrp = parseFloat(document.getElementById('edit-rate-mrp').value) || 0;
-      const pack = parseInt(document.getElementById('edit-rate-pack-size').value) || 12;
+      const pack = normalizePackSize(document.getElementById('edit-rate-pack-size').value);
 
       const item = masterItems.find(i => i.code === code);
       if (item) {
@@ -4981,7 +5017,11 @@
 
       closeRateEditModal();
       renderMasterItems(masterCurrentPage);
-      alert(`Wholesale Rate for "${code}" updated to ₹${wholesale.toFixed(2)} (${pack} pairs/ctn)! Catalog version incremented to ${currentCatalogVersion}.`);
+      if (selectedCompanyKey && typeof renderCompanyArticlesAccordion === 'function') {
+        renderCompanyArticlesAccordion();
+      }
+      const packLabel = pack != null ? `${pack} pairs/ctn` : 'Not Set';
+      alert(`Wholesale Rate for "${code}" updated to ₹${wholesale.toFixed(2)} (${packLabel})! Catalog version incremented to ${currentCatalogVersion}.`);
     }
 
     async function incrementCloudCatalogVersion(reason = "Manual Update") {
@@ -5050,26 +5090,27 @@
 
           const rateVal = parts[effectiveRateIdx] ? parseFloat(parts[effectiveRateIdx]) : null;
           const mrpVal = parts[effectiveMrpIdx] ? parseFloat(parts[effectiveMrpIdx]) : null;
-          const packVal = packIdx >= 0 && parts[packIdx] ? parseInt(parts[packIdx]) : 12;
+          const existingPack = normalizePackSize(rateOverrides[code]?.pack_size);
+          const packVal = packIdx >= 0 && parts[packIdx] ? normalizePackSize(parts[packIdx]) : existingPack;
 
           if (rateVal != null && !isNaN(rateVal) && rateVal > 0) {
             const item = masterItems.find(it => it.code === code);
             if (item) {
               item.rate = rateVal;
               if (mrpVal && !isNaN(mrpVal)) item.mrp = mrpVal;
-              if (packVal && !isNaN(packVal)) item.packSize = packVal;
+              if (packVal != null) item.packSize = packVal;
               updatedCount++;
             }
             rateOverrides[code] = {
               wholesale_rate: rateVal,
               mrp: mrpVal || 0,
-              pack_size: packVal || 12
+              pack_size: packVal
             };
             cloudBatch.push({
               item_code: code,
               wholesale_rate: rateVal,
               mrp: mrpVal || 0,
-              pack_size: packVal || 12,
+              pack_size: packVal,
               updated_at: new Date().toISOString()
             });
           }
@@ -5739,6 +5780,7 @@
           size: size,
           rate: item.rate || 0,
           mrp: item.mrp || 0,
+          packSize: normalizePackSize(item.packSize),
           code: item.code || ''
         });
       });
@@ -5750,12 +5792,15 @@
           const artNo = (j.article_no || '').trim().toUpperCase();
           const color = (j.color || 'STD').trim().toUpperCase();
           const size = (j.size || 'STD').trim().toUpperCase();
+          const jaCode = getJaItemOverrideCode(artNo, color, size);
+          const ov = rateOverrides[jaCode];
           addItemToMap(artNo, 'ja_traders', {
             color: color,
             size: size,
-            rate: Number(j.rate) || Number(j.default_rate) || 0,
-            mrp: Number(j.mrp) || 0,
-            code: `${artNo}-${color}-${size}`
+            rate: ov && ov.wholesale_rate > 0 ? ov.wholesale_rate : (Number(j.rate) || Number(j.default_rate) || 0),
+            mrp: ov && ov.mrp != null ? ov.mrp : (Number(j.mrp) || 0),
+            packSize: normalizePackSize(ov?.pack_size),
+            code: jaCode
           });
         });
       }
@@ -5816,6 +5861,30 @@
       art.variants.forEach((_, idx) => {
         const el = document.getElementById(`acc-var-check-${idx}`);
         if (el) el.checked = checked;
+      });
+    }
+
+    function updateAccordionPackInputStyle(inputEl) {
+      if (!inputEl) return;
+      const hasVal = normalizePackSize(inputEl.value) != null;
+      inputEl.classList.toggle('border-amber-400', !hasVal);
+      inputEl.classList.toggle('bg-amber-50/70', !hasVal);
+      inputEl.classList.toggle('placeholder:text-amber-600', !hasVal);
+      inputEl.classList.toggle('border-slate-300', hasVal);
+      inputEl.classList.toggle('bg-white', hasVal);
+    }
+
+    function applyBulkPackToExpandedArticle(val) {
+      const art = currentCompanyArticles.find(a => a.articleNo === expandedArticleNo);
+      if (!art) return;
+      const normalized = normalizePackSize(val);
+      if (val !== '' && normalized == null) return;
+      art.variants.forEach((_, idx) => {
+        const packInput = document.getElementById(`acc-var-pack-${idx}`);
+        if (packInput) {
+          packInput.value = val === '' ? '' : String(normalized);
+          updateAccordionPackInputStyle(packInput);
+        }
       });
     }
 
@@ -5899,11 +5968,19 @@
                     class="rounded bg-white border-slate-300 text-teal-600 focus:ring-0">
                   <span>Select All (${article.variants.length})</span>
                 </label>
-                <div class="flex items-center gap-1">
-                  <span class="text-[10px] font-bold text-slate-500">Apply Rate to All: ₹</span>
-                  <input type="number" id="acc-bulk-rate" min="0" step="1" placeholder="Rate"
-                    oninput="applyBulkRateToExpandedArticle(this.value)"
-                    class="w-16 px-1.5 py-0.5 bg-white border border-slate-300 rounded font-mono font-bold text-teal-700 text-xs text-right focus:outline-none focus:border-teal-500">
+                <div class="flex flex-wrap items-center gap-2">
+                  <div class="flex items-center gap-1">
+                    <span class="text-[10px] font-bold text-slate-500">Apply Ctn:</span>
+                    <input type="number" id="acc-bulk-pack" min="1" step="1" list="pack-size-presets" placeholder="Pairs"
+                      oninput="applyBulkPackToExpandedArticle(this.value)"
+                      class="w-16 px-1.5 py-0.5 bg-white border border-slate-300 rounded font-mono font-bold text-indigo-700 text-xs text-right focus:outline-none focus:border-indigo-500">
+                  </div>
+                  <div class="flex items-center gap-1">
+                    <span class="text-[10px] font-bold text-slate-500">Apply Rate: ₹</span>
+                    <input type="number" id="acc-bulk-rate" min="0" step="1" placeholder="Rate"
+                      oninput="applyBulkRateToExpandedArticle(this.value)"
+                      class="w-16 px-1.5 py-0.5 bg-white border border-slate-300 rounded font-mono font-bold text-teal-700 text-xs text-right focus:outline-none focus:border-teal-500">
+                  </div>
                 </div>
               </div>
 
@@ -5913,6 +5990,10 @@
                   const savedVar = savedMap.get(key);
                   const isChecked = savedMap.size > 0 ? Boolean(savedVar) : true;
                   const initRate = savedVar && savedVar.rate != null ? savedVar.rate : (v.rate || 0);
+                  const initPack = normalizePackSize(v.packSize) ?? normalizePackSize(savedVar?.pack_size);
+                  const packInputClasses = initPack != null
+                    ? 'bg-white border-slate-300'
+                    : 'bg-amber-50/70 border-amber-400 placeholder:text-amber-600';
 
                   return `
                     <div class="pt-1.5 flex items-center justify-between gap-2 text-xs">
@@ -5925,6 +6006,12 @@
                         </div>
                       </label>
                       <div class="flex items-center gap-2 shrink-0">
+                        <div class="flex items-center gap-1" title="Pairs per 1 Carton">
+                          <span class="text-[10px] text-slate-500 font-bold">Ctn</span>
+                          <input type="number" id="acc-var-pack-${idx}" value="${initPack != null ? initPack : ''}" min="1" step="1" list="pack-size-presets" placeholder="Not Set"
+                            oninput="updateAccordionPackInputStyle(this)"
+                            class="w-16 px-1.5 py-0.5 border rounded font-mono font-bold text-indigo-700 text-[11px] text-right focus:outline-none focus:border-indigo-500 ${packInputClasses}">
+                        </div>
                         <div class="flex items-center gap-1">
                           <span class="text-[10px] text-slate-500 font-bold">₹</span>
                           <input type="number" id="acc-var-rate-${idx}" value="${initRate}" min="0" step="1"
@@ -5971,12 +6058,16 @@
 
       const brand = selectedCompanyKey || articleObj.brand;
       const selectedVariants = [];
+      const overrideSyncRows = [];
+      const nowIso = new Date().toISOString();
       articleObj.variants.forEach((v, idx) => {
         const checkEl = document.getElementById(`acc-var-check-${idx}`);
         if (checkEl && checkEl.checked) {
           const rateInput = document.getElementById(`acc-var-rate-${idx}`);
           const customRate = rateInput ? (parseFloat(rateInput.value) || 0) : (v.rate || 0);
-          const itemCode = v.code || `${articleObj.articleNo}-${v.color}-${v.size}`;
+          const packInput = document.getElementById(`acc-var-pack-${idx}`);
+          const customPack = normalizePackSize(packInput ? packInput.value : v.packSize);
+          const itemCode = v.code || getJaItemOverrideCode(articleObj.articleNo, v.color, v.size);
           selectedVariants.push({
             item_code: itemCode,
             code: itemCode,
@@ -5984,9 +6075,32 @@
             size: v.size,
             rate: customRate,
             mrp: v.mrp || 0,
+            pack_size: customPack,
             company: brand,
             product_name: `${articleObj.articleNo} ${v.color} ${v.size}`.trim()
           });
+
+          const prevPack = normalizePackSize(v.packSize);
+          const prevRate = Number(v.rate || 0);
+          if (customPack !== prevPack || customRate !== prevRate) {
+            rateOverrides[itemCode] = {
+              wholesale_rate: customRate,
+              mrp: v.mrp || 0,
+              pack_size: customPack
+            };
+            const masterMatch = masterItems.find(m => m.code === itemCode);
+            if (masterMatch) {
+              masterMatch.rate = customRate;
+              masterMatch.packSize = customPack;
+            }
+            overrideSyncRows.push({
+              item_code: itemCode,
+              wholesale_rate: customRate,
+              mrp: v.mrp || 0,
+              pack_size: customPack,
+              updated_at: nowIso
+            });
+          }
         }
       });
 
@@ -6024,6 +6138,18 @@
           if (!res.ok) {
             console.warn("Could not save to article_qr_mappings:", await res.text());
           }
+          if (overrideSyncRows.length > 0) {
+            const ovRes = await fetch(`${SUPABASE_URL}/rest/v1/rate_overrides`, {
+              method: 'POST',
+              headers: sbHeaders({ 'Prefer': 'resolution=merge-duplicates' }),
+              body: JSON.stringify(overrideSyncRows)
+            });
+            if (!ovRes.ok) {
+              console.warn("Could not sync rate_overrides from QR Studio:", await ovRes.text());
+            } else {
+              await incrementCloudCatalogVersion(`QR Studio Sync: ${articleObj.articleNo}`);
+            }
+          }
         } catch (e) {
           console.warn("Save mapping exception:", e);
         }
@@ -6057,6 +6183,12 @@
       renderCompanyArticlesAccordion();
       renderSavedArticleQrs();
       renderA4PreviewSheet();
+      if (overrideSyncRows.length > 0) {
+        renderMasterItems(masterCurrentPage);
+        if (typeof renderJaCatalogTable === 'function') {
+          renderJaCatalogTable(jaCatalogCurrentPage);
+        }
+      }
     }
 
     function renderSavedArticleQrs() {
@@ -7462,7 +7594,7 @@
       catInput.value = "CASUAL";
       rateInput.value = "";
       mrpInput.value = "";
-      packInput.value = "12";
+      packInput.value = "";
       barcodeInput.value = "";
 
       document.getElementById('modal-add-master-item')?.classList.remove('hidden');
@@ -7498,7 +7630,7 @@
       const category = document.getElementById('add-item-category').value.trim() || "GENERAL";
       const rate = parseFloat(document.getElementById('add-item-rate').value) || 0;
       const mrp = parseFloat(document.getElementById('add-item-mrp').value) || rate;
-      const pack = parseInt(document.getElementById('add-item-pack').value) || 12;
+      const pack = normalizePackSize(document.getElementById('add-item-pack').value);
       const barcode = document.getElementById('add-item-barcode').value.trim();
 
       if (!code || !product || rate <= 0) {
@@ -7525,6 +7657,7 @@
 
       // Add to beginning of masterItems array
       masterItems.unshift(newItem);
+      rateOverrides[code] = { wholesale_rate: rate, mrp: mrp, pack_size: pack };
 
       // Save to localStorage custom items
       try {
@@ -7577,7 +7710,8 @@
       document.getElementById('edit-master-category').value = item.category || "";
       document.getElementById('edit-master-rate').value = item.rate || 0;
       document.getElementById('edit-master-mrp').value = item.mrp || 0;
-      document.getElementById('edit-master-pack').value = item.packSize || 12;
+      const editMasterPack = normalizePackSize(item.packSize);
+      document.getElementById('edit-master-pack').value = editMasterPack != null ? String(editMasterPack) : '';
       document.getElementById('edit-master-barcode').value = item.barcode || "";
 
       document.getElementById('modal-edit-master-item-full')?.classList.remove('hidden');
@@ -7613,7 +7747,7 @@
       const category = document.getElementById('edit-master-category').value.trim();
       const rate = parseFloat(document.getElementById('edit-master-rate').value) || 0;
       const mrp = parseFloat(document.getElementById('edit-master-mrp').value) || rate;
-      const pack = parseInt(document.getElementById('edit-master-pack').value) || 12;
+      const pack = normalizePackSize(document.getElementById('edit-master-pack').value);
       const barcode = document.getElementById('edit-master-barcode').value.trim();
 
       const item = masterItems.find(i => i.code === code);
@@ -7630,6 +7764,7 @@
         item.packSize = pack;
         item.barcode = barcode;
       }
+      rateOverrides[code] = { wholesale_rate: rate, mrp: mrp, pack_size: pack };
 
       // Sync overrides to Supabase
       if (IS_CLOUD) {
@@ -7654,6 +7789,9 @@
 
       closeEditMasterItemFullModal();
       renderMasterItems(masterCurrentPage);
+      if (selectedCompanyKey && typeof renderCompanyArticlesAccordion === 'function') {
+        renderCompanyArticlesAccordion();
+      }
 
       const statusMsg = document.getElementById('bottom-status-message');
       if (statusMsg) statusMsg.innerText = `Product [${code}] updated successfully!`;
@@ -7835,9 +7973,14 @@
       if (!tbody) return;
 
       if (pageSlice.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-slate-400 text-xs">No JA Traders articles found matching your criteria.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="8" class="py-8 text-center text-slate-400 text-xs">No JA Traders articles found matching your criteria.</td></tr>`;
       } else {
-        tbody.innerHTML = pageSlice.map((item, idx) => `
+        tbody.innerHTML = pageSlice.map((item, idx) => {
+          const jaOverrideCode = getJaItemOverrideCode(item.article_no, item.color, item.size);
+          const jaOv = rateOverrides[jaOverrideCode];
+          const displayRate = jaOv && jaOv.wholesale_rate > 0 ? jaOv.wholesale_rate : Number(item.default_rate || 0);
+          const jaPack = normalizePackSize(jaOv?.pack_size);
+          return `
           <tr class="hover:bg-slate-50 transition-colors" data-ja-id="${item.id}">
             <td class="py-3 px-3 text-slate-400 font-mono text-[11px]">${startIdx + idx + 1}</td>
             <td class="py-3 px-3">
@@ -7847,7 +7990,10 @@
             <td class="py-3 px-3 text-slate-600">${escHtml(item.color || '-')}</td>
             <td class="py-3 px-3 font-mono font-bold text-slate-800">${escHtml(item.size || '-')}</td>
             <td class="py-3 px-3">
-              <span class="font-extrabold text-emerald-600">₹${Number(item.default_rate || 0).toFixed(2)}</span>
+              <span class="font-extrabold text-emerald-600">₹${displayRate.toFixed(2)}</span>
+            </td>
+            <td class="py-3 px-3">
+              ${formatPackSizeBadge(jaPack)}
             </td>
             <td class="py-3 px-3 text-right">
               <div class="flex items-center gap-1.5 justify-end">
@@ -7860,7 +8006,8 @@
               </div>
             </td>
           </tr>
-        `).join('');
+        `;
+        }).join('');
       }
 
       // Update Pagination Bar
@@ -7994,7 +8141,14 @@
       document.getElementById('edit-ja-article').value = item.article_no || "";
       document.getElementById('edit-ja-color').value = item.color || "";
       document.getElementById('edit-ja-size').value = item.size || "";
-      document.getElementById('edit-ja-rate').value = item.default_rate || 0;
+      const jaOvCode = getJaItemOverrideCode(item.article_no, item.color, item.size);
+      const jaOv = rateOverrides[jaOvCode];
+      document.getElementById('edit-ja-rate').value = jaOv && jaOv.wholesale_rate > 0 ? jaOv.wholesale_rate : (item.default_rate || 0);
+      const jaPackEl = document.getElementById('edit-ja-pack');
+      if (jaPackEl) {
+        const currentJaPack = normalizePackSize(jaOv?.pack_size);
+        jaPackEl.value = currentJaPack != null ? String(currentJaPack) : '';
+      }
 
       document.getElementById('modal-edit-ja-item')?.classList.remove('hidden');
       setTimeout(() => document.getElementById('edit-ja-rate').focus(), 60);
@@ -8026,6 +8180,7 @@
       const color = document.getElementById('edit-ja-color').value.trim().toUpperCase();
       const size = document.getElementById('edit-ja-size').value.trim().toUpperCase();
       const rate = parseFloat(document.getElementById('edit-ja-rate').value) || 0;
+      const pack = normalizePackSize(document.getElementById('edit-ja-pack')?.value);
 
       const updateBtn = document.getElementById('update-ja-item-btn');
       if (updateBtn) { updateBtn.innerText = "Updating..."; updateBtn.disabled = true; }
@@ -8038,12 +8193,33 @@
         default_rate: rate
       };
 
+      const jaOvCode = getJaItemOverrideCode(article, color, size);
+      rateOverrides[jaOvCode] = {
+        wholesale_rate: rate,
+        mrp: rateOverrides[jaOvCode]?.mrp ?? null,
+        pack_size: pack
+      };
+
       try {
         const res = await fetch(`${SUPABASE_URL}/rest/v1/ja_traders_items?id=eq.${id}`, {
           method: 'PATCH',
           headers: { ...sbHeaders(), 'Prefer': 'return=representation' },
           body: JSON.stringify(payload)
         });
+
+        if (IS_CLOUD) {
+          await fetch(`${SUPABASE_URL}/rest/v1/rate_overrides`, {
+            method: 'POST',
+            headers: sbHeaders({ 'Prefer': 'resolution=merge-duplicates' }),
+            body: JSON.stringify({
+              item_code: jaOvCode,
+              wholesale_rate: rate,
+              mrp: rateOverrides[jaOvCode]?.mrp ?? null,
+              pack_size: pack,
+              updated_at: new Date().toISOString()
+            })
+          });
+        }
 
         if (res.ok) {
           const idx = jaTradersMasterItems.findIndex(i => i.id == id);
@@ -8052,6 +8228,9 @@
           }
           closeEditJaItemModal();
           renderJaCatalogTable(jaCatalogCurrentPage);
+          if (selectedCompanyKey && typeof renderCompanyArticlesAccordion === 'function') {
+            renderCompanyArticlesAccordion();
+          }
 
           const statusMsg = document.getElementById('bottom-status-message');
           if (statusMsg) statusMsg.innerText = `JA Traders Article [${article}] updated!`;
